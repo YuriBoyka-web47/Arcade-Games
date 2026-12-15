@@ -26,6 +26,8 @@ The input bundle must be a complete trusted 0.19 portable Windows distribution. 
 
 ## Development
 
+The independent C++17 multi-system engine foundation lives in [native/](native/README.md). It is a separate ROM-free diagnostic target, not a replacement for the existing offline backend yet.
+
 Run `python -m unittest -v` from this directory. Fixtures are synthetic. Windows smoke test: use a newly extracted test engine (not the known good installation), select a known working locally held cartridge, and click Play offline once. Keep all other engine windows closed. Wait for translation and automatic retry, play a match, exit and copy the diagnostic summary. Launch again to confirm cache reuse. Then restart and check paths persist.
 
 Next: finish reliability and per-set compatibility tests; then expose deterministic frame stepping and snapshots in a separate native adapter, test two local processes, then add universal rollback, private room codes and public lobbies. KOF '97 and Metal Slug X are initial test anchors, not catalog limits. An external executable alone cannot provide rollback.
