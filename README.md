@@ -24,6 +24,20 @@ Keep the original engine library UI and any other engine instances closed during
 
 The input bundle must be a complete trusted 0.19 portable Windows distribution. The manual bundled translator command has succeeded on a clean Windows test copy; automatic fallback still needs its first clean Windows integration test. Existing game compatibility and intermittent native-runtime stability remain separate concerns.
 
+## Runtime replay integration (AG-005 development test)
+
+We are taking an integration-first approach: retain the Neo Geo 0.19 engine, adapt its frame/snapshot seam for online play, and keep CPS-2 as a second backend and networking reference. The separate experimental independent diagnostic core is not a prerequisite; no full scratch CPU rewrite is planned. Direct use of GPL-covered CPS-2 source requires a deliberate distribution/license decision; this change copies no CPS-2 or Neo Geo source code.
+
+The local probe exercises Neo Geo's existing headless interfaces. Close all other engine instances and use a separate, trusted portable test engine copy with a cartridge you have already prepared. From this project folder, run:
+
+```powershell
+python tools/runtime_probe.py --engine "C:\path\to\test-engine\neogeo-launcher.exe" --rom "C:\path\to\local\cartridge.zip"
+```
+
+It runs two independent fresh 600-frame sessions, saves a checkpoint at frame 300 in the first session, then runs a third process that restores and replays the remaining 300 frames. A fixed input script is used (not guaranteed to reach gameplay). Headless mode, no memory card or persistent MVS backup, explicit existing native library and disabled automatic translation minimize interference. Temporary state and hash traces remain local and are removed afterward. It refuses a locked/missing cache, incomplete traces or an incompatible engine version. The summary reports the earliest mismatch in the three memory-region hashes, not raw traces or paths. Exit 0 means these **partial** traces match; 1 means divergence; 2 means the probe could not complete. This is not complete state validation, rollback or multiplayer. Actual Windows engine tests remain pending.
+
+The next gate is an in-memory snapshot API and deterministic frame/input adapter inside a pinned Neo Geo source build, followed by canonical full-state comparison and two-client rollback. Keep licensed components and notices; never commit local game media, native translations, snapshots, hashes or logs.
+
 ## Development
 
 Run `python -m unittest -v` from this directory. Fixtures are synthetic. Windows smoke test: use a newly extracted test engine (not the known good installation), select a known working locally held cartridge, and click Play offline once. Keep all other engine windows closed. Wait for translation and automatic retry, play a match, exit and copy the diagnostic summary. Launch again to confirm cache reuse. Then restart and check paths persist.
