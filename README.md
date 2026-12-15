@@ -1,13 +1,13 @@
 # Arcade Games
 
-An independent Windows desktop front end for local Neo Geo cartridges. **v0.3 automatic preparation preview (AG-003): offline only.** No games, BIOS, native translations or engine binaries included.
+An independent Windows desktop front end for local Neo Geo cartridges. **AG-007 desktop UI preview: offline only.** No games, BIOS, native translations or engine binaries included.
 
 ## First run on Windows 10/11 x64
 
 1. Install [Python 3.11+](https://www.python.org/downloads/windows/) with Tcl/Tk. No pip packages are required.
 2. Download and extract the complete [Neo Geo Launcher Windows x64 release](https://github.com/vornoff/neogeo-launcher/releases) to a short writable path. This adapter targets 0.19. Keep the executable with its bundled tools.
 3. Extract this project. Double-click **launcher.pyw**, or open a terminal in this folder and run `py -3 launcher.pyw`.
-4. Click **Set engine** and choose the trusted release's **neogeo-launcher.exe**. Click **Open folder** and choose a separate folder of your own lawfully obtained cartridges.
+4. Open **Settings → Neo Geo runtime → Browse** and choose the trusted release's **neogeo-launcher.exe**. Click **Choose folder** and choose a separate folder of your own lawfully obtained cartridges.
 5. Select a file and press Enter or **Play offline**. The engine handles translation and controller mapping. First launch can take several minutes. The frontend requests arcade mode and free play.
 
 Only top-level ZIP and NEO candidates are listed. This is not full cartridge validation; non-game archives can appear. Use a dedicated folder. Game names for kof97, kof97pls, kof98 and mslugx are filename aliases, not compatibility guarantees. Other files display by stem. Settings stay in %LOCALAPPDATA%/ArcadeGames/settings.json. The engine manages its own cache and saves. Only select executables and games you trust.
@@ -34,19 +34,26 @@ The local probe exercises Neo Geo's existing headless interfaces. Close all othe
 python tools/runtime_probe.py --engine "C:\path\to\test-engine\neogeo-launcher.exe" --rom "C:\path\to\local\cartridge.zip"
 ```
 
-It runs two independent fresh 600-frame sessions, saves a checkpoint at frame 300 in the first session, then runs a third process that restores and replays the remaining 300 frames. A fixed input script is used (not guaranteed to reach gameplay). Headless mode, no memory card or persistent MVS backup, explicit existing native library and disabled automatic translation minimize interference. Temporary state and hash traces remain local and are removed afterward. It refuses a locked/missing cache, incomplete traces or an incompatible engine version. The summary reports the earliest mismatch in the three memory-region hashes, not raw traces or paths. Exit 0 means these **partial** traces match; 1 means divergence; 2 means the probe could not complete. This is not complete state validation, rollback or multiplayer. Actual Windows engine tests remain pending.
+It runs two independent fresh 600-frame sessions, saves a checkpoint at frame 300 in the first session, then runs a third process that restores and replays the remaining 300 frames. A fixed input script is used (not guaranteed to reach gameplay). Headless mode, no memory card or persistent MVS backup, explicit existing native library and disabled automatic translation minimize interference. Temporary state and hash traces remain local and are removed afterward. It refuses a locked/missing cache, incomplete traces or an incompatible engine version. The summary reports the earliest mismatch in the three memory-region hashes, not raw traces or paths. Exit 0 means these **partial** traces match; 1 means divergence; 2 means the probe could not complete. This is not complete state validation, rollback or multiplayer. User-reported Windows runs matched at both 600/300 and 3600/1800 frames.
 
 The next gate is an in-memory snapshot API and deterministic frame/input adapter inside a pinned Neo Geo source build, followed by canonical full-state comparison and two-client rollback. Keep licensed components and notices; never commit local game media, native translations, snapshots, hashes or logs.
 
 ## Native engine adaptation (AG-006)
 
-The [Neo Geo frame/snapshot adapter](adapter/neogeo/README.md) builds on the pinned upstream source and creates a separate development tree. It is not yet a built or Windows-tested runtime. The current launcher and tested upstream executable remain unchanged.
+The [Neo Geo frame/snapshot adapter](adapter/neogeo/README.md) builds on the pinned upstream source and creates a separate development tree. The user built the pinned overlay on Windows using MSYS2 UCRT64 and verified the 600/300 and 3600/1800 same-process replay probes (exit 0, 9,123,262 snapshot bytes). Two complete offline matches of the local test cartridge played successfully; exit 0. These diagnostics are partial. A startup watchdog reset at frame 9 and two bounded string truncation compiler warnings remain for investigation. The upstream executable remains unchanged.
+
+## Desktop interface (AG-007)
+ 
+The redesigned native Tk desktop application uses a distinct Arcade Games design: searchable library, title/filename filtering, favorites, recently played games, local settings and runtime diagnostics. No extra pip dependencies. Favorites and recent entries use local file paths and stay in the existing settings file. Recent entries are recorded after normal game-process exit (not a verification of completed matches). ZIP/NEO candidates are not full compatibility checks. The geometric title cards are original placeholders; no game artwork is distributed.
+
+### Windows smoke test
+Use the existing complete tested 0.19 portable runtime first. The separately compiled AG-006 binary has already passed the independent Windows tests, but packaging it with matching dependencies and translation tools for the new launcher is a separate step. Do not replace the working portable runtime. Run `python launcher.pyw` from the AG-007 folder, choose the known-good runtime and local cartridge folder in Settings if needed, search for a game, favorite it, launch offline, close normally, inspect Recently played and diagnostics, and restart to verify persistence. No online play, CPS2 backend, user profiles or game cover downloads are implemented yet.
 
 ## Development
 
 Run `python -m unittest -v` from this directory. Fixtures are synthetic. Windows smoke test: use a newly extracted test engine (not the known good installation), select a known working locally held cartridge, and click Play offline once. Keep all other engine windows closed. Wait for translation and automatic retry, play a match, exit and copy the diagnostic summary. Launch again to confirm cache reuse. Then restart and check paths persist.
 
-Next: finish reliability and per-set compatibility tests; then expose deterministic frame stepping and snapshots in a separate native adapter, test two local processes, then add universal rollback, private room codes and public lobbies. KOF '97 and Metal Slug X are initial test anchors, not catalog limits. An external executable alone cannot provide rollback.
+Next: finish reliability and per-set compatibility tests; measure snapshot and frame execution costs, improve complete deterministic state coverage, test two local processes, then add universal rollback, private room codes and public lobbies. KOF '97 and Metal Slug X are initial test anchors, not catalog limits. An external executable alone cannot provide rollback.
 
 ## Credits
 
