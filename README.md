@@ -38,6 +38,10 @@ It runs two independent fresh 600-frame sessions, saves a checkpoint at frame 30
 
 The next gate is an in-memory snapshot API and deterministic frame/input adapter inside a pinned Neo Geo source build, followed by canonical full-state comparison and two-client rollback. Keep licensed components and notices; never commit local game media, native translations, snapshots, hashes or logs.
 
+## Native engine adaptation (AG-006)
+
+The [Neo Geo frame/snapshot adapter](adapter/neogeo/README.md) builds on the pinned upstream source and creates a separate development tree. It is not yet a built or Windows-tested runtime. The current launcher and tested upstream executable remain unchanged.
+
 ## Development
 
 Run `python -m unittest -v` from this directory. Fixtures are synthetic. Windows smoke test: use a newly extracted test engine (not the known good installation), select a known working locally held cartridge, and click Play offline once. Keep all other engine windows closed. Wait for translation and automatic retry, play a match, exit and copy the diagnostic summary. Launch again to confirm cache reuse. Then restart and check paths persist.
