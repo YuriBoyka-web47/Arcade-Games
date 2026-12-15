@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.20)
+project(ArcadeGamesNative VERSION 0.1.0 LANGUAGES CXX)
+
+add_library(arcade_core STATIC src/core.cpp)
+target_include_directories(arcade_core PUBLIC include)
+target_compile_features(arcade_core PUBLIC cxx_std_17)
+set_target_properties(arcade_core PROPERTIES CXX_EXTENSIONS OFF)
+
+add_executable(arcade-engine src/main.cpp)
+target_link_libraries(arcade-engine PRIVATE arcade_core)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(arcade-core-tests tests/core_tests.cpp)
+    target_link_libraries(arcade-core-tests PRIVATE arcade_core)
+    add_test(NAME core_conformance COMMAND arcade-core-tests)
+endif()
+
+foreach(target arcade_core arcade-engine arcade-core-tests)
+    if(TARGET ${target})
+        set_target_properties(${target} PROPERTIES CXX_EXTENSIONS OFF)
+        if(MSVC)
+            target_compile_options(${target} PRIVATE /W4 /permissive-)
+        else()
+            target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+        endif()
+    endif()
+endforeach()
