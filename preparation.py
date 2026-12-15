@@ -3,6 +3,7 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import re
+from runtime_bundle import clean_environment
 
 
 class PreparationError(ValueError):
@@ -82,7 +83,7 @@ def fallback(play_args, result):
     translator = engine / "tools" / "recomp_ngcd.py"
     if not python.is_file() or not translator.is_file():
         raise PreparationError("The complete portable Windows engine bundle is required.")
-    env = os.environ.copy()
+    env = clean_environment()
     env["NGL_BIN_DIR"] = str(engine)
     env["XDG_CACHE_HOME"] = str(cache_home)
     return Preparation(cache, (str(python), "-I", str(translator), play_args[1],

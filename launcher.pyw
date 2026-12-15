@@ -7,6 +7,7 @@ from tkinter import filedialog, messagebox, ttk
 from library import command, scan
 from engine import EngineSession
 from preparation import fallback, PreparationError
+from runtime_bundle import managed_present, resolve_runtime, clean_environment
 from ui_model import (load_settings, save_settings, game_key, visible_games,
                       toggle_favorite, record_recent)
 
@@ -226,6 +227,9 @@ class Launcher:
                                                    parent=parent or self.root))
 
     def engine(self, parent=None):
+        if managed_present():
+            messagebox.showinfo("Integrated runtime", "Arcade Games manages the bundled runtime automatically.", parent=parent or self.root)
+            return
         if self.child:
             messagebox.showinfo("Engine busy", "Close the game before changing engines.", parent=self.root)
             return
@@ -235,24 +239,53 @@ class Launcher:
     def settings(self):
         dlg = tk.Toplevel(self.root, bg=BG)
         dlg.title("Arcade Games settings")
-        dlg.geometry("560x330")
-        dlg.minsize(520, 300)
         dlg.transient(self.root)
         dlg.grab_set()
         area = tk.Frame(dlg, bg=BG)
         area.pack(fill="both", expand=True, padx=24, pady=20)
-        self.label(area, "Settings", size=20, bold=True).pack(anchor="w", pady=(0, 18))
-        self.button(area, "Done", dlg.destroy, primary=True).pack(side="bottom", anchor="e")
-        for key, title, action in (("folder", "Cartridge folder", self.folder),
-                                   ("engine", "Neo Geo runtime", self.engine)):
-            self.label(area, title, bold=True).pack(anchor="w")
-            path = self.label(area, self.options.get(key) or "Not selected", fg=DIM,
-                              wraplength=490, justify="left")
-            path.pack(anchor="w", pady=4)
-            def choose(a=action, k=key, label=path):
-                a(dlg)
-                label.configure(text=self.options.get(k) or "Not selected")
-            self.button(area, "Browse…", choose).pack(anchor="w", pady=(0, 12))
+        area.columnconfigure(0, weight=1)
+        self.label(area, "Settings", size=20, bold=True).grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 20))
+
+        self.label(area, "Cartridge folder", bold=True).grid(row=1, column=0, sticky="w")
+        folder_text = tk.StringVar(value=self.options.get("folder") or "Not selected")
+        folder_path = tk.Entry(area, textvariable=folder_text, readonlybackground=PANEL,
+                               fg=FG, relief="flat", width=45, state="readonly")
+        folder_path.grid(row=2, column=0, sticky="ew", padx=(0, 10), ipady=9)
+        def choose_folder():
+            self.folder(dlg)
+            folder_text.set(self.options.get("folder") or "Not selected")
+        self.button(area, "Browse…", choose_folder).grid(row=2, column=1, sticky="e")
+
+        self.label(area, "Neo Geo runtime", bold=True).grid(
+            row=3, column=0, sticky="w", pady=(22, 4))
+        if managed_present():
+            try:
+                resolve_runtime()
+                runtime_status = "Integrated — managed by Arcade Games"
+            except (OSError, ValueError) as err:
+                runtime_status = str(err)
+            self.label(area, runtime_status, fg=DIM, wraplength=480,
+                       justify="left").grid(row=4, column=0, columnspan=2, sticky="w")
+        else:
+            engine_text = tk.StringVar(value=self.options.get("engine") or "Not selected")
+            engine_path = tk.Entry(area, textvariable=engine_text, readonlybackground=PANEL,
+                                   fg=FG, relief="flat", width=45, state="readonly")
+            engine_path.grid(row=4, column=0, sticky="ew", padx=(0, 10), ipady=9)
+            def choose_engine():
+                self.engine(dlg)
+                engine_text.set(self.options.get("engine") or "Not selected")
+            self.button(area, "Browse…", choose_engine).grid(row=4, column=1, sticky="e")
+            self.label(area, "Development only — not needed in the final package.",
+                       fg=DIM, wraplength=480, justify="left").grid(
+                           row=5, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        self.button(area, "Done", dlg.destroy, primary=True).grid(
+            row=6, column=1, sticky="se", pady=(25, 0))
+        # Let Tk size rows using actual font metrics (including Windows DPI).
+        # No fixed-height dialog that can crop controls.
+        dlg.update_idletasks()
+        dlg.minsize(dlg.winfo_reqwidth(), dlg.winfo_reqheight())
+        dlg.geometry(f"{dlg.winfo_reqwidth()}x{dlg.winfo_reqheight()}")
 
     def set_view(self, key):
         self.view = key
@@ -267,9 +300,13 @@ class Launcher:
                 messagebox.showerror("Folder unavailable", str(err), parent=self.root)
         self.render_games()
         if not self.child:
-            engine = self.options.get("engine")
-            self.status.config(text="Ready for offline play" if engine and Path(engine).is_file()
-                               else "Open Settings to select your Neo Geo runtime.")
+            try:
+                resolve_runtime(self.options.get("engine", ""))
+                status = ("Ready — integrated Neo Geo runtime" if managed_present()
+                          else "Ready for offline play")
+            except (OSError, ValueError) as err:
+                status = str(err)
+            self.status.config(text=status)
 
     def render_games(self):
         previous = game_key(self.game) if self.game else None
@@ -298,9 +335,9 @@ class Launcher:
             msg = ("Add a folder containing your own cartridge files." if not self.games
                    else "No games match this view or search.")
             self.empty.configure(text=msg)
-            self.empty.pack(side="bottom", fill="x")
+            self.empty.place(relx=0.5, rely=0.5, anchor="center")
         else:
-            self.empty.pack_forget()
+            self.empty.place_forget()
             row = selected or "game0"
             self.listing.selection_set(row)
             self.listing.focus(row)
@@ -340,12 +377,14 @@ class Launcher:
     def play(self, event=None):
         if self.child or not self.game:
             return
-        if not self.options.get("engine"):
+        if not managed_present() and not self.options.get("engine"):
             self.engine()
             return
         try:
-            args = command(self.options["engine"], self.game)
-            self.child = EngineSession(args, config.parent / "logs", cwd=Path(args[0]).parent)
+            engine = resolve_runtime(self.options.get("engine", ""))
+            args = command(engine, self.game)
+            self.child = EngineSession(args, config.parent / "logs", cwd=Path(args[0]).parent,
+                                       env=clean_environment())
         except (OSError, ValueError) as err:
             messagebox.showerror("Cannot launch", str(err))
             return
@@ -377,7 +416,8 @@ class Launcher:
             try:
                 self.preparation.verify()
                 self.child = EngineSession(self.play_args, config.parent / "logs",
-                                           cwd=Path(self.play_args[0]).parent)
+                                           cwd=Path(self.play_args[0]).parent,
+                                           env=clean_environment())
             except (OSError, ValueError) as err:
                 self.chain_status = "Prepared game could not be verified or restarted."
                 self.finish(result, f"Cannot start prepared game: {err}")

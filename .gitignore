@@ -19,3 +19,4 @@ recomp/
 build/
 dist/
 .env
+/engines/

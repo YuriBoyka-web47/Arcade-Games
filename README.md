@@ -1,8 +1,8 @@
 # Arcade Games
 
-An independent Windows desktop front end for local Neo Geo cartridges. **AG-007 desktop UI preview: offline only.** No games, BIOS, native translations or engine binaries included.
+An independent Windows desktop front end for local Neo Geo cartridges. **AG-008 integrated runtime development preview: offline only.** The source repository includes no games, BIOS, native translations or engine binaries.
 
-## First run on Windows 10/11 x64
+## External runtime fallback (development only, Windows 10/11 x64)
 
 1. Install [Python 3.11+](https://www.python.org/downloads/windows/) with Tcl/Tk. No pip packages are required.
 2. Download and extract the complete [Neo Geo Launcher Windows x64 release](https://github.com/vornoff/neogeo-launcher/releases) to a short writable path. This adapter targets 0.19. Keep the executable with its bundled tools.
@@ -48,6 +48,74 @@ The redesigned native Tk desktop application uses a distinct Arcade Games design
 
 ### Windows smoke test
 Use the existing complete tested 0.19 portable runtime first. The separately compiled AG-006 binary has already passed the independent Windows tests, but packaging it with matching dependencies and translation tools for the new launcher is a separate step. Do not replace the working portable runtime. Run `python launcher.pyw` from the AG-007 folder, choose the known-good runtime and local cartridge folder in Settings if needed, search for a game, favorite it, launch offline, close normally, inspect Recently played and diagnostics, and restart to verify persistence. No online play, CPS2 backend, user profiles or game cover downloads are implemented yet.
+
+## Integrated Neo Geo runtime (AG-008)
+
+**Distribution requirement:** one self-contained Windows x64 ZIP, a single
+ArcadeGames.exe entry point and both integrated engines (Neo Geo and CPS2).
+End users must not separately download a runtime, Python, MSYS2 or compiler.
+They supply their own lawful game media. This is a release acceptance
+criterion, not a claim that today's development source ZIP is a finished
+release. CPS2, the shared online system, packaging the frontend executable
+and redistribution/license review are still pending.
+
+AG-007: user verified 43 automated tests and successful offline launch/exit
+with the redesigned Windows UI. AG-008 addresses the clipped settings Browse
+control and stages the modified, already compiled AG-006 Neo Geo runtime.
+
+### Developer staging on your Windows PC
+
+Close Arcade Games and other runtime instances first. From a fresh checkout
+of AG-008 in a short path, run the following **once**. Substitute your existing
+trusted template directory and the patched source directory containing the
+compiled build. The template must have been the matching complete 0.19
+Windows portable distribution. No new runtime download is needed for this test.
+
+```powershell
+python -m unittest -v
+python tools/stage_neogeo_runtime.py --template "C:\path\to\trusted-portable-runtime" --source "C:\path\to\patched-source"
+python launcher.pyw
+```
+
+Staging verifies the exact edited AG-006 source digests and adapter files,
+copies the two locally built executables, matching source translator/headers,
+selected dependency files and existing license notices to a new temporary
+directory, checks the engine version, AG-006 replay CLI guard and bundled
+Python startup, then moves the checked runtime to `engines/neogeo/`.
+The local marker records the executable's SHA-256; it is not a signature or
+proof of reproducible build provenance. The stager assumes trusted inputs
+and refuses an existing destination or output overlapping an input. It
+never copies template user data, ROMs, saves, generated code or caches.
+No upstream self-updater or optional shader plugin is carried forward in
+this development bundle. The upstream runtime still handles rendering and
+controller configuration; the in-game window has not yet been rebranded.
+
+On startup and at launch, the frontend resolves the engine relative to its
+own application directory, preferring the integrated build even if settings
+contain an older external executable. A present but incomplete integrated
+bundle is an error, not a silent fallback. External selection remains only
+when no managed engine is present. All staged files are ignored by Git;
+**do not upload the staged directory** or package its user cache. No release
+binaries have been published by this change.
+
+### Windows integration gate
+1. Confirm staging exits successfully. Open Settings; it should say
+   "Integrated — managed by Arcade Games", without a runtime Browse button.
+   Choose your existing legal cartridge folder if needed.
+2. Confirm `engines/neogeo/user` has no previous cartridge cache (the local
+   startup check resets only its own newly staged probe data).
+3. Launch an existing known-good cartridge from our UI; allow several minutes
+   for local translation. The existing conservative fallback will retry an
+   observed empty-cache failure once. If it fails, copy diagnostics and inspect
+   the local log; do not delete a lock or copy the old cache.
+4. Play a match, close normally, then launch again to test cache reuse.
+5. Verify the old runtime was not modified. Test more supported titles before
+   claiming broader compatibility.
+
+Local automated tests exercise simulated staging/discovery and failures;
+a real Windows build, DSP/video behavior, first translation and cache reuse
+with the staged bundle must be validated on Windows. Even a successful
+offline test does not establish rollback or multiplayer.
 
 ## Development
 
