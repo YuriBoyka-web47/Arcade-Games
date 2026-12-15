@@ -1,11 +1,11 @@
 import json
 import os
 from pathlib import Path
-import subprocess
 import tkinter as tk
 from tkinter import filedialog, messagebox
 
 from library import command, scan
+from engine import EngineSession
 
 BG, PANEL, FG, DIM, MINT = "#10141e", "#1c2332", "#f3f6fc", "#a5b3ca", "#65e5bc"
 config = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "ArcadeGames" / "settings.json"
@@ -20,6 +20,8 @@ class Launcher:
         root.configure(bg=BG)
         root.option_add("*Font", "{Segoe UI} 11")
         self.child = None
+        self.last_run = None
+        root.protocol("WM_DELETE_WINDOW", self.close)
         self.options = {}
         try:
             data = json.loads(config.read_text(encoding="utf8"))
@@ -62,6 +64,12 @@ class Launcher:
         self.detail.pack(anchor="w", pady=14)
         self.start = self.button(right, "Play offline", self.play, True)
         self.start.pack(anchor="w", pady=10)
+        self.diagnostics = self.button(right, "Copy diagnostic summary", self.copy_diagnostics)
+        self.diagnostics.config(state="disabled")
+        self.diagnostics.pack(anchor="w", pady=3)
+        self.log = self.button(right, "Open local log", self.open_log)
+        self.log.config(state="disabled")
+        self.log.pack(anchor="w", pady=3)
         self.refresh()
 
     def button(self, parent, name, action, primary=False):
@@ -121,10 +129,13 @@ class Launcher:
             return
         try:
             args = command(self.options["engine"], self.game)
-            self.child = subprocess.Popen(args, cwd=Path(args[0]).parent)
+            self.child = EngineSession(args, config.parent / "logs", cwd=Path(args[0]).parent)
         except (OSError, ValueError) as err:
             messagebox.showerror("Cannot launch", str(err))
             return
+        self.last_run = None
+        self.diagnostics.config(state="disabled")
+        self.log.config(state="disabled")
         self.select()
         self.status.config(text="Engine running. First launch may take several minutes to translate.")
         self.poll()
@@ -135,8 +146,31 @@ class Launcher:
             self.root.after(400, self.poll)
             return
         self.child = None
+        self.last_run = result
         self.select()
-        self.status.config(text="Ready" if not result else f"Engine exited ({result}). Check launcher.log in the engine cache.")
+        self.diagnostics.config(state="normal")
+        self.log.config(state="normal" if result.log_path else "disabled")
+        self.status.config(text=result.status + (" Local log unavailable." if result.log_error else ""))
+
+    def copy_diagnostics(self):
+        if self.last_run:
+            self.root.clipboard_clear()
+            self.root.clipboard_append(self.last_run.summary())
+            self.status.config(text="Diagnostic summary copied (no raw output or paths).")
+
+    def open_log(self):
+        if self.last_run and self.last_run.log_path:
+            try:
+                # Only open a file created in this session; never execute engine output.
+                os.startfile(str(self.last_run.log_path))
+            except (OSError, AttributeError) as err:
+                messagebox.showerror("Cannot open log", str(err))
+
+    def close(self):
+        if self.child:
+            messagebox.showinfo("Game running", "Close the game first so the launcher can save diagnostics.")
+            return
+        self.root.destroy()
 
 
 if __name__ == "__main__":

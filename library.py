@@ -3,7 +3,8 @@ from pathlib import Path
 from zipfile import ZipFile, BadZipFile
 from dataclasses import dataclass
 
-TITLES = {"kof97pls": "The King of Fighters '97 Plus",
+TITLES = {"kof97": "The King of Fighters '97",
+          "kof97pls": "The King of Fighters '97 Plus",
           "kof98": "The King of Fighters '98", "mslugx": "Metal Slug X"}
 
 
