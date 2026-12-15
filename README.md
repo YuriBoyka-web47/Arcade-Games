@@ -1,6 +1,6 @@
 # Arcade Games
 
-An independent Windows desktop front end for local Neo Geo cartridges. **v0.2 reliability preview (AG-002): offline only.** No games, BIOS, native translations or engine binaries included.
+An independent Windows desktop front end for local Neo Geo cartridges. **v0.3 automatic preparation preview (AG-003): offline only.** No games, BIOS, native translations or engine binaries included.
 
 ## First run on Windows 10/11 x64
 
@@ -16,11 +16,17 @@ Only top-level ZIP and NEO candidates are listed. This is not full cartridge val
 
 After the game exits, exit codes 0 and 10 are treated as normal closure for the 0.19 runtime. Other exit codes surface a status and **Open local log**. The log merges stdout/stderr and retains at most 256 KiB of runtime output (plus its header), under `%LOCALAPPDATA%/ArcadeGames/logs`. Logs are local and may contain private paths. **Copy diagnostic summary** excludes raw output and paths; nothing is uploaded automatically. Close the engine before closing Arcade Games to allow log capture. Logs are written after engine exit; older logs can be removed manually.
 
-This change does not fix cache locking, cartridge compatibility or the intermittent native-runtime crash. Windows and first-translation testing remain pending.
+## First-run preparation (v0.3 preview)
+
+The portable Windows 0.19 engine's direct launch can report exit 2 with “Translation already running or cache not writable” on an empty cache. The frontend now recognizes this exact diagnostic, verifies the reported path is an existing per-cartridge directory under the selected bundle’s portable cache, and reserves it exclusively if empty. It invokes the selected bundle's own Python and media-only translator, using the matching binary directory and portable cache environment. If preparation exits successfully, produces a nonempty native library and a generation marker, and clears its lock, the frontend retries the original game command once. The engine still validates and loads the native library.
+
+Keep the original engine library UI and any other engine instances closed during preparation. The upstream library UI does not share a guaranteed atomic locking protocol with this adapter. The fallback refuses nonempty caches, existing locks and unexpected paths; it does not repair corrupted/stale caches or delete existing generated files. It does not modify your game archives. Logs for both phases remain local, and the copyable summary reports both when preparation runs. If it stops, inspect the local diagnostics instead of deleting cache files.
+
+The input bundle must be a complete trusted 0.19 portable Windows distribution. The manual bundled translator command has succeeded on a clean Windows test copy; automatic fallback still needs its first clean Windows integration test. Existing game compatibility and intermittent native-runtime stability remain separate concerns.
 
 ## Development
 
-Run `python -m unittest -v` from this directory. Fixtures are synthetic. Windows smoke test: choose an engine, scan a folder with spaces, launch a known working cartridge, close it, verify launch re-enables, then restart and check paths persist.
+Run `python -m unittest -v` from this directory. Fixtures are synthetic. Windows smoke test: use a newly extracted test engine (not the known good installation), select a known working locally held cartridge, and click Play offline once. Keep all other engine windows closed. Wait for translation and automatic retry, play a match, exit and copy the diagnostic summary. Launch again to confirm cache reuse. Then restart and check paths persist.
 
 Next: finish reliability and per-set compatibility tests; then expose deterministic frame stepping and snapshots in a separate native adapter, test two local processes, then add universal rollback, private room codes and public lobbies. KOF '97 and Metal Slug X are initial test anchors, not catalog limits. An external executable alone cannot provide rollback.
 

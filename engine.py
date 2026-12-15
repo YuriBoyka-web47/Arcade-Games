@@ -1,5 +1,5 @@
 """Supervise the external runtime without blocking the launcher UI."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 import subprocess
@@ -31,9 +31,14 @@ class RunResult:
     truncated: bool
     capture_incomplete: bool
     log_error: bool
+    output_tail: bytes = field(default=b"", repr=False)
+    phase: str = "game"
 
     @property
     def status(self):
+        if self.phase == "preparation":
+            return ("Translator exited successfully." if self.code == 0 else
+                    f"Translator failed ({self.code}). Review the local log.")
         return exit_status(self.code)
 
     def summary(self):
@@ -41,7 +46,7 @@ class RunResult:
         log = "saved locally" if self.log_path else "unavailable"
         if self.log_error:
             log = "write failed"
-        return (f"Arcade Games offline diagnostics\n{self.status}\n"
+        return (f"Arcade Games offline diagnostics — {self.phase}\n{self.status}\n"
                 f"Exit code: {self.code}\nLocal log: {log}\n"
                 f"Captured bytes: {self.output_bytes}\n"
                 f"Output truncated: {self.truncated}\n"
@@ -50,7 +55,8 @@ class RunResult:
 
 
 class EngineSession:
-    def __init__(self, args, log_dir, *, cwd=None):
+    def __init__(self, args, log_dir, *, cwd=None, env=None, phase="game"):
+        self.phase = phase
         self.started = datetime.now(timezone.utc).isoformat()
         self.log_dir = Path(log_dir)
         self._tail = bytearray()
@@ -61,7 +67,7 @@ class EngineSession:
         self._exited_at = None
         self._result = None
         # stderr and stdout are drained for the lifetime of the child. No shell.
-        self.process = subprocess.Popen(args, cwd=cwd, stdout=subprocess.PIPE,
+        self.process = subprocess.Popen(args, cwd=cwd, env=env, stdout=subprocess.PIPE,
                                         stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
         self._thread = threading.Thread(target=self._read, daemon=True)
         self._thread.start()
@@ -98,7 +104,7 @@ class EngineSession:
         with self._lock:
             total, tail = self._bytes, bytes(self._tail)
         truncated = total > len(tail)
-        header = (f"Arcade Games — local runtime log\nStarted (UTC): {self.started}\n"
+        header = (f"Arcade Games — local runtime log\nPhase: {self.phase}\nStarted (UTC): {self.started}\n"
                   f"Exit code: {code}\nCaptured bytes: {total}\n"
                   f"Truncated (tail retained): {truncated}\nCapture incomplete: {incomplete}\n"
                   "This log may contain personal paths. Review before sharing.\n\n")
@@ -114,5 +120,5 @@ class EngineSession:
         except OSError:
             log_error = True
             path = None
-        self._result = RunResult(code, path, total, truncated, incomplete, log_error)
+        self._result = RunResult(code, path, total, truncated, incomplete, log_error, tail, self.phase)
         return self._result

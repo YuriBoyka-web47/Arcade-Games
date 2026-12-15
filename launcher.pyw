@@ -6,6 +6,7 @@ from tkinter import filedialog, messagebox
 
 from library import command, scan
 from engine import EngineSession
+from preparation import fallback, PreparationError
 
 BG, PANEL, FG, DIM, MINT = "#10141e", "#1c2332", "#f3f6fc", "#a5b3ca", "#65e5bc"
 config = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "ArcadeGames" / "settings.json"
@@ -21,6 +22,10 @@ class Launcher:
         root.option_add("*Font", "{Segoe UI} 11")
         self.child = None
         self.last_run = None
+        self.preparation_run = None
+        self.preparation = None
+        self.chain_status = None
+        self.play_args = None
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.options = {}
         try:
@@ -134,6 +139,10 @@ class Launcher:
             messagebox.showerror("Cannot launch", str(err))
             return
         self.last_run = None
+        self.preparation_run = None
+        self.preparation = None
+        self.chain_status = None
+        self.play_args = args
         self.diagnostics.config(state="disabled")
         self.log.config(state="disabled")
         self.select()
@@ -146,16 +155,69 @@ class Launcher:
             self.root.after(400, self.poll)
             return
         self.child = None
+        if result.phase == "preparation":
+            self.preparation_run = result
+            if result.code != 0 or result.capture_incomplete:
+                self.chain_status = "Automatic preparation did not complete."
+                self.finish(result, "Automatic preparation failed or output capture was incomplete. "
+                            "Review the local log.")
+                return
+            try:
+                self.preparation.verify()
+                self.child = EngineSession(self.play_args, config.parent / "logs",
+                                           cwd=Path(self.play_args[0]).parent)
+            except (OSError, ValueError) as err:
+                self.chain_status = "Prepared game could not be verified or restarted."
+                self.finish(result, f"Cannot start prepared game: {err}")
+                return
+            self.chain_status = "Automatic preparation completed; game launch retried."
+            self.status.config(text="Preparation complete. Starting game…")
+            self.root.after(400, self.poll)
+            return
+
+        if self.preparation is None:
+            try:
+                plan = fallback(self.play_args, result)
+                if plan:
+                    plan.claim()
+                    try:
+                        self.child = EngineSession(
+                            plan.args, config.parent / "logs",
+                            cwd=Path(self.play_args[0]).parent, env=plan.env,
+                            phase="preparation")
+                    except OSError:
+                        plan.release_unstarted()
+                        raise
+                    self.preparation = plan
+                    self.status.config(text="Preparing game automatically. This may take several minutes. "
+                                       "Keep other engine instances closed.")
+                    self.root.after(400, self.poll)
+                    return
+            except (OSError, PreparationError) as err:
+                self.chain_status = "Automatic preparation blocked before translation."
+                self.finish(result, f"Automatic preparation blocked: {err}")
+                return
+        # At most one automatic preparation and one game retry per click.
+        self.finish(result, result.status)
+
+    def finish(self, result, status):
         self.last_run = result
         self.select()
         self.diagnostics.config(state="normal")
         self.log.config(state="normal" if result.log_path else "disabled")
-        self.status.config(text=result.status + (" Local log unavailable." if result.log_error else ""))
+        self.status.config(text=status + (" Local log unavailable." if result.log_error else ""))
 
     def copy_diagnostics(self):
         if self.last_run:
+            # Do not expose arbitrary exception messages, paths, or raw logs.
+            sections = []
+            if self.chain_status:
+                sections.append(self.chain_status)
+            if self.preparation_run and self.preparation_run is not self.last_run:
+                sections.append(self.preparation_run.summary())
+            sections.append(self.last_run.summary())
             self.root.clipboard_clear()
-            self.root.clipboard_append(self.last_run.summary())
+            self.root.clipboard_append("\n\n".join(sections))
             self.status.config(text="Diagnostic summary copied (no raw output or paths).")
 
     def open_log(self):
@@ -168,7 +230,7 @@ class Launcher:
 
     def close(self):
         if self.child:
-            messagebox.showinfo("Game running", "Close the game first so the launcher can save diagnostics.")
+            messagebox.showinfo("Engine busy", "Wait for preparation to finish or close the game first so the launcher can save diagnostics.")
             return
         self.root.destroy()
 
